@@ -1,0 +1,13 @@
+Package: grab
+Version: 1.0.0
+Architecture: all
+Maintainer: Vanguard Arts SRL <https://vanguardarts.vip/>
+Depends: python3, python3-pyside6.qtwidgets, yt-dlp, ffmpeg
+Section: video
+Priority: optional
+Homepage: https://vanguardarts.vip/
+Description: Download videos with a small desktop front-end for yt-dlp
+ Grab is a small desktop front-end for yt-dlp. Paste one or more links, pick
+ a quality preset, and download video and audio from YouTube, Facebook,
+ Instagram, TikTok and ~1,800 other sites, with live progress and optional
+ browser-login support for private and age-restricted content.

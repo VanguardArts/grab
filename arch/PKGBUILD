@@ -1,0 +1,24 @@
+# Maintainer: Vanguard Arts SRL <https://vanguardarts.vip/>
+pkgname=grab
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Download videos with a small desktop front-end for yt-dlp"
+arch=('any')
+url="https://vanguardarts.vip/"
+license=('MIT')
+depends=('python' 'pyside6' 'yt-dlp' 'ffmpeg')
+makedepends=('git')
+source=("$pkgname::git+https://github.com/VanguardArts/grab.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 app.py "$pkgdir/usr/share/grab/app.py"
+  install -Dm644 packaging/grab.desktop "$pkgdir/usr/share/applications/grab.desktop"
+  cp -r packaging/hicolor "$pkgdir/usr/share/icons/hicolor"
+  cat > "$pkgdir/usr/bin/grab" <<'EOF'
+#!/usr/bin/env bash
+exec python3 /usr/share/grab/app.py "$@"
+EOF
+  chmod 755 "$pkgdir/usr/bin/grab"
+}

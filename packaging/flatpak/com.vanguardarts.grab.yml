@@ -1,0 +1,54 @@
+# Flatpak manifest for Grab. Build with `make flatpak`.
+# ffmpeg is provided by the runtime's ffmpeg-full extension (see add-extensions).
+app-id: com.vanguardarts.grab
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: grab
+
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    add-ld-path: .
+    version: '24.08'
+
+finish-args:
+  - --share=network
+  - --filesystem=home
+  - --socket=x11
+  - --socket=wayland
+
+modules:
+  - name: pyside6
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-deps --prefix=${FLATPAK_DEST} PySide6
+    build-options:
+      build-args:
+        - --share=network
+
+  - name: yt-dlp
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-deps --prefix=${FLATPAK_DEST} yt-dlp
+    build-options:
+      build-args:
+        - --share=network
+
+  - name: grab
+    buildsystem: simple
+    sources:
+      - type: dir
+        path: .
+    build-commands:
+      - install -Dm755 app.py ${FLATPAK_DEST}/share/grab/app.py
+      - install -Dm644 packaging/grab.desktop ${FLATPAK_DEST}/share/applications/com.vanguardarts.grab.desktop
+      - install -Dm644 packaging/grab.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/grab.svg
+      - install -Dm644 packaging/flatpak/com.vanguardarts.grab.metainfo.xml ${FLATPAK_DEST}/share/metainfo/com.vanguardarts.grab.metainfo.xml
+      - install -Dm644 packaging/flatpak/com.vanguardarts.grab.metainfo.xml ${FLATPAK_DEST}/share/appdata/com.vanguardarts.grab.metainfo.xml
+      - |
+        cat > ${FLATPAK_DEST}/bin/grab <<'EOF'
+        #!/bin/sh
+        exec python3 ${FLATPAK_DEST}/share/grab/app.py "$@"
+        EOF
+      - chmod +x ${FLATPAK_DEST}/bin/grab

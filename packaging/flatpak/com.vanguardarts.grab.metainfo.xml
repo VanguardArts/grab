@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.vanguardarts.grab</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Grab</name>
+  <summary>Download videos with a small desktop front-end for yt-dlp</summary>
+  <description>
+    <p>
+      Grab is a small desktop front-end for yt-dlp. Paste one or more links,
+      pick a quality preset, and download video and audio from YouTube,
+      Facebook, Instagram, TikTok and ~1,800 other sites, with live progress
+      and optional browser-login support for private and age-restricted content.
+    </p>
+  </description>
+  <url type="homepage">https://vanguardarts.vip/</url>
+  <launchable type="desktop-id">com.vanguardarts.grab.desktop</launchable>
+  <provides>
+    <binary>grab</binary>
+  </provides>
+  <releases>
+    <release version="1.0.0" date="2026-12-06"/>
+  </releases>
+</component>

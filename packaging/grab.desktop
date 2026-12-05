@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Grab
+Comment=Download videos with yt-dlp
+Exec=grab
+Icon=grab
+Terminal=false
+Categories=AudioVideo;Network;
+Keywords=video;download;youtube;facebook;instagram;tiktok;yt-dlp;

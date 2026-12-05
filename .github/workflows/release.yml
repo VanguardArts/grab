@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate icons
+        run: |
+          python3 -m pip install --user cairosvg
+          python3 scripts/make_icons.py
+
+      - name: Build .deb
+        run: ./scripts/build-deb.sh
+
+      - name: Build .rpm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          ./scripts/build-rpm.sh
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            build/deb/*.deb
+            build/rpm/*.rpm
