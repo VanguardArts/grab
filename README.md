@@ -9,6 +9,9 @@ Works with **YouTube**, **Facebook**, **Instagram**, **TikTok** and ~1,800
 other sites. Login support (browser cookies or `cookies.txt`) covers private /
 group Facebook videos, Instagram, and age-restricted or region-locked content.
 
+Runs on **Linux**, **Windows** and **macOS**. If `yt-dlp` is missing, Grab
+offers to install it automatically — no silent failures.
+
 ![screenshot](screenshots/grab.png)
 
 ## Features
@@ -18,25 +21,26 @@ group Facebook videos, Instagram, and age-restricted or region-locked content.
 - Live progress bars with speed + ETA
 - **Login** dropdown (Firefox, LibreWolf, Chrome, Chromium, Brave, Edge, Opera,
   Vivaldi, or a `cookies.txt` file) for private/age-restricted videos
-- Optional **launch at startup**
+- Optional **launch at startup** (works on all three platforms)
 - Per-link Open / Retry / Cancel
+- **Auto-installs `yt-dlp`** if it's missing (asks first)
 
 ## Requirements
 
 - Python 3 with **PySide6**
-- `yt-dlp` (any recent version)
-- `ffmpeg`
+- `yt-dlp` (auto-installed on first run if missing)
+- `ffmpeg` (recommended, for merging video+audio and MP3 — warned about if missing)
 
 ## Install
 
-### Coverage matrix
+### Linux
 
 | Distro family              | Format     | Command                                          |
 | -------------------------- | ---------- | ------------------------------------------------ |
-| Debian / Ubuntu / Mint     | `.deb`     | `sudo apt install ./grab_1.0.0_all.deb`          |
-| Fedora                     | `.rpm`     | `sudo dnf install ./grab-1.0.0-1.noarch.rpm`     |
-| RHEL / Rocky / Alma        | `.rpm`     | `sudo dnf install ./grab-1.0.0-1.noarch.rpm`     |
-| openSUSE Leap / Tumbleweed | `.rpm`     | `sudo zypper install ./grab-1.0.0-1.noarch.rpm`  |
+| Debian / Ubuntu / Mint     | `.deb`     | `sudo apt install ./grab_1.1.0_all.deb`          |
+| Fedora                     | `.rpm`     | `sudo dnf install ./grab-1.1.0-1.noarch.rpm`     |
+| RHEL / Rocky / Alma        | `.rpm`     | `sudo dnf install ./grab-1.1.0-1.noarch.rpm`     |
+| openSUSE Leap / Tumbleweed | `.rpm`     | `sudo zypper install ./grab-1.1.0-1.noarch.rpm`  |
 | Arch / Manjaro / Endeavour | `PKGBUILD` | `makepkg -si` (from `arch/`)                     |
 | NixOS / Nix                | flake      | `nix run github:VanguardArts/grab`               |
 | Universal                  | Flatpak    | see `packaging/flatpak/`                         |
@@ -46,44 +50,68 @@ group Facebook videos, Instagram, and age-restricted or region-locked content.
 Prebuilt `.deb` and `.rpm` are attached to each
 [GitHub release](https://github.com/VanguardArts/grab/releases).
 
-### Portable (any distro, no root)
+### Windows
 
-```bash
-./install.sh            # installs to ~/.local
-./install.sh --autostart   # also launch at login
-PREFIX=/usr/local ./install.sh   # install system-wide
-./uninstall.sh          # removes it
+A ready-to-run `grab.exe` is attached to each release. Or build it yourself:
+
+```powershell
+# in PowerShell, from the repo root
+./scripts/build-windows.ps1
+# → dist\grab.exe
 ```
 
-Then run `grab`, or launch **Grab** from your app menu.
+Or just run from source: install Python + PySide6 + yt-dlp, then
+`python app.py`.
+
+### macOS
+
+A `Grab.app` is attached to each release (as `Grab-macos.zip`). Or build it:
+
+```bash
+./scripts/build-macos.sh
+# → dist/Grab.app  (+ dist/Grab-macos.zip)
+```
+
+Or run from source with `python3 app.py`.
+
+### Portable (any Linux, no root)
+
+```bash
+./install.sh              # installs to ~/.local
+./install.sh --autostart  # also launch at login
+PREFIX=/usr/local ./install.sh   # install system-wide
+./uninstall.sh            # removes it
+```
 
 ### Launch at startup
-
-Three equivalent ways:
 
 ```bash
 ./scripts/enable-autostart.sh    # or ./scripts/disable-autostart.sh
 make autostart                   # or `make no-autostart`
 ```
 
-…or toggle the in-app **"Launch at startup"** checkbox.
+…or toggle the in-app **"Launch at startup"** checkbox (works on Linux,
+Windows and macOS).
 
 ## Login for private / age-restricted videos
 
 Select a browser from the **Login** dropdown before downloading. Grab reads
 cookies straight from that browser (Firefox, LibreWolf, Chrome, …). For
-LibreWolf, Grab auto-discovers the `~/.librewolf` profile; if that fails, export
-your cookies to a `cookies.txt` file (the *"cookies.txt file…"* option) — many
-browser extensions can do this.
+LibreWolf, Grab auto-discovers the profile; if that fails, export your cookies
+to a `cookies.txt` file (the *"cookies.txt file…"* option) — many browser
+extensions can do this.
 
 ## Building from source
 
 ```bash
 make icons        # rasterize packaging/grab.svg into hicolor PNGs (needs cairosvg)
 make screenshots  # render screenshots (needs PySide6)
-make deb          # build build/deb/grab_1.0.0_all.deb
+make deb          # build build/deb/grab_1.1.0_all.deb
 make rpm          # build build/rpm/*.rpm
 ```
+
+Windows / macOS builds use PyInstaller:
+`./scripts/build-windows.ps1` and `./scripts/build-macos.sh`.
 
 ## License
 

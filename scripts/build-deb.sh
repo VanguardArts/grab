@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 NAME=grab
-VERSION=1.0.0
+VERSION=1.1.0
 ARCH=all
 
 STAGE="$(mktemp -d)"

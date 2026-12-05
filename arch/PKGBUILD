@@ -1,6 +1,6 @@
 # Maintainer: Vanguard Arts SRL <https://vanguardarts.vip/>
 pkgname=grab
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Download videos with a small desktop front-end for yt-dlp"
 arch=('any')

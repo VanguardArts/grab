@@ -4,11 +4,11 @@
 Paste one or more links (YouTube, Facebook, Instagram, TikTok and ~1,800 other
 sites), pick a quality preset, output folder and optional login, then hit
 Download.  Each link gets its own row with a live progress bar, speed, ETA and
-status.  Under the hood it shells out to your system `yt-dlp` binary, so any
-yt-dlp update instantly benefits this app.
+status.  Under the hood it shells out to `yt-dlp`.
 
-Login / cookies (for private & group Facebook videos, Instagram, and
-age-restricted or region-locked content) can be pulled from your browser or a
+Cross-platform: runs on Linux, Windows and macOS.  If `yt-dlp` is missing, Grab
+prompts to install it automatically (official standalone binary).  Login for
+private / age-restricted content is supported via browser cookies or a
 `cookies.txt` file.
 """
 
@@ -19,8 +19,9 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.request
 
-from PySide6.QtCore import Qt, QSettings, QStandardPaths, QThread, QUrl, Signal
+from PySide6.QtCore import Qt, QSettings, QStandardPaths, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -41,6 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Grab"
+APP_VERSION = "1.1.0"
 ORG_NAME = "Grab"
 
 FORMATS = {
@@ -88,46 +90,135 @@ RE_ERROR = re.compile(r"^\s*ERROR:\s*(.*)", re.M)
 RE_URL = re.compile(r"https?://\S+")
 
 
+# ---------------------------------------------------------------------------
+# Dependency discovery + auto-install (cross-platform)
+# ---------------------------------------------------------------------------
+
+YTDLP_BASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download"
+
+
+def _is_windows():
+    return os.name == "nt" or sys.platform.startswith("win")
+
+
+def _is_macos():
+    return sys.platform == "darwin"
+
+
+def _ytdlp_asset_name():
+    if _is_windows():
+        return "yt-dlp.exe"
+    if _is_macos():
+        return "yt-dlp_macos"
+    return "yt-dlp"
+
+
+def _ytdlp_install_dest():
+    if _is_windows():
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "grab", "yt-dlp.exe")
+    return os.path.expanduser("~/.local/bin/yt-dlp")
+
+
+def _executable(path):
+    if not path or not os.path.isfile(path):
+        return False
+    if _is_windows():
+        return True
+    return os.access(path, os.X_OK)
+
+
 def find_ytdlp() -> str:
-    return shutil.which("yt-dlp") or ""
+    """Return an absolute path to yt-dlp, or "" if not found."""
+    p = shutil.which("yt-dlp")
+    if p:
+        return p
+    candidates = [_ytdlp_install_dest()]
+    if not _is_windows():
+        candidates += [
+            os.path.expanduser("~/.local/bin/yt-dlp"),
+            "/usr/local/bin/yt-dlp",
+            "/opt/homebrew/bin/yt-dlp",
+            "/usr/bin/yt-dlp",
+        ]
+    for c in candidates:
+        if _executable(c):
+            return c
+    return ""
 
 
-def extract_urls(text: str) -> list:
-    seen, out = set(), []
-    for m in RE_URL.finditer(text):
-        u = m.group(0).rstrip(".,;:!?()[]'\"")
-        if u not in seen:
-            seen.add(u)
-            out.append(u)
-    return out
+def find_ffmpeg() -> str:
+    return shutil.which("ffmpeg") or ""
 
 
-def default_download_dir() -> str:
-    for loc in (QStandardPaths.MoviesLocation, QStandardPaths.DownloadLocation):
-        p = QStandardPaths.writableLocation(loc)
-        if p:
-            return p
-    return str(QStandardPaths.writableLocation(QStandardPaths.HomeLocation))
+def install_ytdlp():
+    """Download the official standalone yt-dlp binary. Returns (ok, message)."""
+    url = f"{YTDLP_BASE}/{_ytdlp_asset_name()}"
+    dest = _ytdlp_install_dest()
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        req = urllib.request.Request(url, headers={"User-Agent": "grab"})
+        with urllib.request.urlopen(req, timeout=180) as resp, open(dest, "wb") as f:
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                f.write(chunk)
+    except Exception as e:  # noqa: BLE001
+        return False, str(e)
+
+    if not _is_windows():
+        try:
+            os.chmod(dest, 0o755)
+        except OSError:
+            pass
+
+    try:
+        subprocess.run([dest, "--version"], capture_output=True, timeout=60, check=True)
+    except Exception as e:  # noqa: BLE001
+        return False, f"Downloaded, but it failed to run: {e}"
+    return True, dest
+
+
+def _librewolf_profile_roots():
+    if _is_windows():
+        appdata = os.environ.get("APPDATA", "")
+        return [
+            os.path.join(appdata, "librewolf", "Profiles"),
+            os.path.join(appdata, "LibreWolf", "Profiles"),
+            os.path.join(appdata, "librewolf"),
+        ]
+    if _is_macos():
+        home = os.path.expanduser("~")
+        return [
+            os.path.join(home, "Library", "Application Support", "LibreWolf", "Profiles"),
+            os.path.join(home, "Library", "Application Support", "librewolf"),
+            os.path.join(home, ".librewolf"),
+        ]
+    return [os.path.expanduser("~/.librewolf")]
 
 
 def find_librewolf_profile():
     """Locate the default LibreWolf profile dir (Firefox-compatible)."""
-    base = os.path.expanduser("~/.librewolf")
-    if not os.path.isdir(base):
-        return None
-    for name in sorted(os.listdir(base)):
-        p = os.path.join(base, name)
-        if os.path.isdir(p) and name.endswith(".default"):
-            return p
-    for name in sorted(os.listdir(base)):
-        p = os.path.join(base, name)
-        if os.path.isdir(p) and os.path.exists(os.path.join(p, "cookies.sqlite")):
-            return p
+    for base in _librewolf_profile_roots():
+        for candidate in (base, os.path.join(base, "Profiles")):
+            if not os.path.isdir(candidate):
+                continue
+            for name in sorted(os.listdir(candidate)):
+                p = os.path.join(candidate, name)
+                if os.path.isdir(p) and (
+                    name.endswith(".default")
+                    or os.path.exists(os.path.join(p, "cookies.sqlite"))
+                ):
+                    return p
     return None
 
 
+# ---------------------------------------------------------------------------
+# Cookies
+# ---------------------------------------------------------------------------
+
 def resolve_cookies(option: str, cookies_file: str) -> list:
-    """Return the yt-dlp args (possibly empty) for the chosen login option."""
     if option == "No login":
         return []
     if option == "cookies.txt file…":
@@ -145,21 +236,37 @@ def resolve_cookies(option: str, cookies_file: str) -> list:
     return []
 
 
-def autostart_entry_path() -> str:
-    return os.path.join(
-        os.path.expanduser("~/.config/autostart"), "grab.desktop"
-    )
+# ---------------------------------------------------------------------------
+# Autostart (cross-platform)
+# ---------------------------------------------------------------------------
+
+def _quote(s: str) -> str:
+    if _is_windows():
+        return '"' + s.replace('"', '\\"') + '"'
+    return shlex.quote(s)
 
 
 def autostart_exec() -> str:
+    if getattr(sys, "frozen", False):
+        return _quote(sys.executable)
     grab = shutil.which("grab")
     if grab:
         return grab
-    return f"{shlex.quote(sys.executable)} {shlex.quote(os.path.abspath(__file__))}"
+    return f"{_quote(sys.executable)} {_quote(os.path.abspath(__file__))}"
 
 
-def set_autostart(enabled: bool):
-    path = autostart_entry_path()
+def _xdg_autostart_path():
+    return os.path.expanduser("~/.config/autostart/grab.desktop")
+
+
+def _mac_launchagent_path():
+    return os.path.expanduser(
+        "~/Library/LaunchAgents/com.vanguardarts.grab.plist"
+    )
+
+
+def _set_autostart_xdg(enabled):
+    path = _xdg_autostart_path()
     if enabled:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
@@ -174,8 +281,92 @@ def set_autostart(enabled: bool):
         os.remove(path)
 
 
+def _set_autostart_mac(enabled):
+    path = _mac_launchagent_path()
+    if enabled:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        argv = shlex.split(autostart_exec())
+        args_xml = "".join(
+            f"<string>{s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')}</string>"
+            for s in argv
+        )
+        with open(path, "w") as f:
+            f.write(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+                '<plist version="1.0">\n<dict>\n'
+                "    <key>Label</key><string>com.vanguardarts.grab</string>\n"
+                "    <key>ProgramArguments</key><array>\n"
+                f"        {args_xml}\n"
+                "    </array>\n"
+                "    <key>RunAtLoad</key><true/>\n"
+                "</dict>\n</plist>\n"
+            )
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def _set_autostart_win(enabled):
+    import winreg
+
+    key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as k:
+        if enabled:
+            winreg.SetValueEx(k, "Grab", 0, winreg.REG_SZ, autostart_exec())
+        else:
+            try:
+                winreg.DeleteValue(k, "Grab")
+            except FileNotFoundError:
+                pass
+
+
+def set_autostart(enabled: bool):
+    if _is_windows():
+        _set_autostart_win(enabled)
+    elif _is_macos():
+        _set_autostart_mac(enabled)
+    else:
+        _set_autostart_xdg(enabled)
+
+
 def is_autostart_enabled() -> bool:
-    return os.path.exists(autostart_entry_path())
+    if _is_windows():
+        try:
+            import winreg
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+            ) as k:
+                winreg.QueryValueEx(k, "Grab")
+            return True
+        except OSError:
+            return False
+    if _is_macos():
+        return os.path.exists(_mac_launchagent_path())
+    return os.path.exists(_xdg_autostart_path())
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def extract_urls(text: str) -> list:
+    seen, out = set(), []
+    for m in RE_URL.finditer(text):
+        u = m.group(0).rstrip(".,;:!?()[]'\"")
+        if u not in seen:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+def default_download_dir() -> str:
+    for loc in (QStandardPaths.MoviesLocation, QStandardPaths.DownloadLocation):
+        p = QStandardPaths.writableLocation(loc)
+        if p:
+            return p
+    return str(QStandardPaths.writableLocation(QStandardPaths.HomeLocation))
 
 
 class DownloadWorker(QThread):
@@ -204,7 +395,7 @@ class DownloadWorker(QThread):
     def run(self):
         ytdlp = find_ytdlp()
         if not ytdlp:
-            self.done.emit(False, "yt-dlp not found in PATH")
+            self.done.emit(False, "yt-dlp not found")
             return
 
         cmd = [
@@ -215,11 +406,15 @@ class DownloadWorker(QThread):
             *self.fmt_args,
         ]
 
+        popen_kwargs = {}
+        if _is_windows():
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
         final_name = ""
         try:
             self._proc = subprocess.Popen(
                 cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, bufsize=1, errors="replace",
+                text=True, bufsize=1, errors="replace", **popen_kwargs,
             )
         except OSError as e:
             self.done.emit(False, f"Failed to start yt-dlp: {e}")
@@ -279,6 +474,20 @@ class DownloadWorker(QThread):
 
         self.progress.emit(100, "", "")
         self.done.emit(True, os.path.join(self.outdir, final_name) if final_name else "")
+
+
+class InstallerThread(QThread):
+    """Runs a blocking install function off the UI thread."""
+
+    result = Signal(bool, str)
+
+    def __init__(self, fn, parent=None):
+        super().__init__(parent)
+        self.fn = fn
+
+    def run(self):
+        ok, msg = self.fn()
+        self.result.emit(ok, msg)
 
 
 class DownloadRow(QWidget):
@@ -388,15 +597,21 @@ class DownloadRow(QWidget):
 class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(APP_NAME)
-        self.resize(780, 640)
+        self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}")
+        self.resize(780, 660)
         self.setMinimumSize(620, 500)
         self._rows = []
         self.cookies_file = ""
+        self._installer = None
+        self._pending_download = False
+        self._ffmpeg_warned = False
 
         self._build_ui()
         self._apply_style()
         self._restore_settings()
+
+        # Check dependencies once the window is up.
+        QTimer.singleShot(250, self._check_dependencies)
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -410,7 +625,7 @@ class MainWindow(QWidget):
         f.setBold(True)
         title.setFont(f)
         header.addWidget(title)
-        subtitle = QLabel("paste a link, hit download")
+        subtitle = QLabel(f"paste a link, hit download  ·  v{APP_VERSION}")
         subtitle.setObjectName("muted")
         header.addWidget(subtitle)
         header.addStretch(1)
@@ -524,6 +739,71 @@ class MainWindow(QWidget):
             """
         )
 
+    # -- dependency checks ------------------------------------------------
+
+    def _check_dependencies(self):
+        if find_ytdlp():
+            self._maybe_warn_ffmpeg()
+            return
+        self._prompt_install_ytdlp()
+
+    def _maybe_warn_ffmpeg(self):
+        if self._ffmpeg_warned or find_ffmpeg():
+            return
+        self._ffmpeg_warned = True
+        QMessageBox.information(
+            self, APP_NAME,
+            "ffmpeg was not found.\n\n"
+            "It is required for merging video + audio and for MP3 extraction.\n\n"
+            "You can install it later — downloading the highest-quality MP4 or "
+            "audio-only will still work in the meantime.",
+        )
+
+    def _prompt_install_ytdlp(self):
+        ret = QMessageBox.question(
+            self, APP_NAME,
+            "yt-dlp was not found.\n\n"
+            "It is required to download videos. Install it automatically now?\n\n"
+            "This downloads the official standalone yt-dlp binary to:\n"
+            f"{_ytdlp_install_dest()}",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes,
+        )
+        if ret != QMessageBox.Yes:
+            self._set_status("yt-dlp missing — downloads will fail until installed.")
+            return
+        self._set_status("Installing yt-dlp…")
+        self._installer = InstallerThread(self._safe_install_ytdlp)
+        self._installer.result.connect(self._on_install_done)
+        self._installer.start()
+
+    @staticmethod
+    def _safe_install_ytdlp():
+        try:
+            return install_ytdlp()
+        except Exception as e:  # noqa: BLE001
+            return False, str(e)
+
+    def _on_install_done(self, ok, message):
+        if ok:
+            self._set_status("yt-dlp installed.")
+            QMessageBox.information(self, APP_NAME, "yt-dlp installed successfully.")
+            self._maybe_warn_ffmpeg()
+            if self._pending_download:
+                self._pending_download = False
+                self._download()
+        else:
+            self._set_status("yt-dlp install failed.")
+            QMessageBox.critical(
+                self, APP_NAME,
+                "Could not install yt-dlp automatically:\n\n"
+                f"{message}\n\n"
+                "Install it manually, e.g.:\n"
+                "    python3 -m pip install -U yt-dlp\n"
+                "or download from https://github.com/yt-dlp/yt-dlp/releases",
+            )
+
+    # -- settings ---------------------------------------------------------
+
     def _restore_settings(self):
         s = QSettings()
         d = s.value("output_dir")
@@ -544,14 +824,9 @@ class MainWindow(QWidget):
         opt = self.login_combo.currentText()
         if opt == "LibreWolf":
             prof = find_librewolf_profile()
-            if prof:
-                self.login_hint.setText(f"profile: {prof}")
-            else:
-                self.login_hint.setText("no ~/.librewolf profile found")
+            self.login_hint.setText(f"profile: {prof}" if prof else "no LibreWolf profile found")
         elif opt == "cookies.txt file…":
             self.login_hint.setText(self.cookies_file or "no file chosen")
-        elif opt == "No login":
-            self.login_hint.setText("")
         else:
             self.login_hint.setText("")
 
@@ -564,7 +839,7 @@ class MainWindow(QWidget):
             if f:
                 self.cookies_file = f
             else:
-                self.login_combo.setCurrentIndex(0)  # revert to No login
+                self.login_combo.setCurrentIndex(0)
                 self.cookies_file = ""
         self._refresh_login_hint()
         self._save_settings()
@@ -578,6 +853,8 @@ class MainWindow(QWidget):
         s.setValue("output_dir", self.outdir_edit.text())
         s.setValue("login", self.login_combo.currentText())
         s.setValue("cookies_file", self.cookies_file)
+
+    # -- actions ----------------------------------------------------------
 
     def _browse(self):
         d = QFileDialog.getExistingDirectory(
@@ -596,11 +873,8 @@ class MainWindow(QWidget):
 
     def _download(self):
         if not find_ytdlp():
-            QMessageBox.critical(
-                self, APP_NAME,
-                "yt-dlp was not found on your PATH.\n"
-                "Install it with:\n\n    sudo apt install yt-dlp",
-            )
+            self._pending_download = True
+            self._prompt_install_ytdlp()
             return
 
         urls = extract_urls(self.url_input.toPlainText())
@@ -678,6 +952,7 @@ class MainWindow(QWidget):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setApplicationVersion(APP_VERSION)
     app.setOrganizationName(ORG_NAME)
     win = MainWindow()
     win.show()

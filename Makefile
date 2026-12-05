@@ -1,6 +1,6 @@
 PREFIX  ?= $(HOME)/.local
 NAME     = grab
-VERSION  = 1.0.0
+VERSION  = 1.1.0
 
 .PHONY: install uninstall autostart no-autostart icons screenshots \
 	deb rpm flatpak appimage clean

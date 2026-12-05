@@ -1,5 +1,5 @@
 Name:           grab
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Download videos with a small desktop front-end for yt-dlp
 License:        MIT
@@ -38,5 +38,9 @@ cp -r hicolor/* %{buildroot}%{_datadir}/icons/hicolor/
 %{_datadir}/icons/hicolor/*/apps/grab.png
 
 %changelog
+* Sun Dec 06 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 1.1.0-1
+- In-app yt-dlp dependency check with one-click auto-install
+- Cross-platform support for Windows and macOS
+
 * Sun Dec 06 2026 Vanguard Arts SRL <https://vanguardarts.vip/> - 1.0.0-1
 - Initial release
