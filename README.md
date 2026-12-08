@@ -93,6 +93,32 @@ make autostart                   # or `make no-autostart`
 …or toggle the in-app **"Launch at startup"** checkbox (works on Linux,
 Windows and macOS).
 
+## Uninstall
+
+### 🐧 Linux
+
+| Format | Uninstall |
+| --- | --- |
+| Debian / Ubuntu / Mint (`.deb`) | `sudo apt remove grab` (or `sudo dpkg -r grab`) |
+| Fedora / RHEL (`.rpm`) | `sudo dnf remove grab` |
+| openSUSE (`.rpm`) | `sudo zypper remove grab` |
+| Arch / Manjaro (PKGBUILD) | `sudo pacman -R grab` |
+| NixOS / Nix (flake) | `nix profile remove grab` (a `nix run` leaves nothing installed) |
+| Flatpak | `flatpak uninstall com.vanguardarts.grab` |
+| AppImage | delete the `.AppImage` file |
+| Portable (`./install.sh`) | `./uninstall.sh` |
+
+### 🪟 Windows
+
+The release is a standalone `grab.exe` — there is no installer, so just delete
+the executable (and any extracted folder).
+
+### 🍎 macOS
+
+The release is a standalone `Grab.app` — drag it out of **Applications** to
+the Trash.
+
+
 ## Login for private / age-restricted videos
 
 Select a browser from the **Login** dropdown before downloading. Grab reads
