@@ -103,7 +103,7 @@ Windows and macOS).
 | Fedora / RHEL (`.rpm`) | `sudo dnf remove grab` |
 | openSUSE (`.rpm`) | `sudo zypper remove grab` |
 | Arch / Manjaro (PKGBUILD) | `sudo pacman -R grab` |
-| NixOS / Nix (flake) | `nix profile remove grab` (a `nix run` leaves nothing installed) |
+| NixOS / Nix (flake) | `nix run` is ephemeral — leaves nothing installed |
 | Flatpak | `flatpak uninstall com.vanguardarts.grab` |
 | AppImage | delete the `.AppImage` file |
 | Portable (`./install.sh`) | `./uninstall.sh` |
