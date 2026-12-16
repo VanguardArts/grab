@@ -12,7 +12,9 @@ group Facebook videos, Instagram, and age-restricted or region-locked content.
 Runs on **Linux**, **Windows** and **macOS**. If `yt-dlp` is missing, Grab
 offers to install it automatically — no silent failures.
 
-![screenshot](screenshots/grab.png)
+## Screenshots
+
+![Grab main window](screenshots/grab.png)
 
 ## Features
 
@@ -65,7 +67,7 @@ Or just run from source: install Python + PySide6 + yt-dlp, then
 
 ### macOS
 
-A `Grab.app` is attached to each release (as `Grab-macos.zip`). Or build it:
+The 1.1.0 release has no prebuilt macOS download. Build the app on a Mac:
 
 ```bash
 ./scripts/build-macos.sh
@@ -115,7 +117,7 @@ the executable (and any extracted folder).
 
 ### 🍎 macOS
 
-The release is a standalone `Grab.app` — drag it out of **Applications** to
+`Grab.app` is standalone — drag it out of **Applications** to
 the Trash.
 
 
@@ -141,9 +143,11 @@ Windows / macOS builds use PyInstaller:
 
 ## License
 
-[MIT](LICENSE) — © 2026 Vanguard Arts SRL.
+[MIT](LICENSE) © 2026 [Vanguard Arts SRL](https://vanguardarts.vip/).
 
-## Support
+## Vanguard Arts
 
-<https://vanguardarts.vip/> — contact via the form at
-<https://vanguardarts.vip/contact>.
+Grab is made by **Vanguard Arts SRL**.
+
+- **Website:** https://vanguardarts.vip/
+- **Contact and support:** https://vanguardarts.vip/contact
