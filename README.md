@@ -26,6 +26,7 @@ offers to install it automatically — no silent failures.
 - Optional **launch at startup** (works on all three platforms)
 - Per-link Open / Retry / Cancel
 - **Auto-installs `yt-dlp`** if it's missing (asks first)
+- **Check for updates** — one click checks for new versions of both Grab and yt-dlp
 
 ## Requirements
 
@@ -39,10 +40,10 @@ offers to install it automatically — no silent failures.
 
 | Distro family              | Format     | Command                                          |
 | -------------------------- | ---------- | ------------------------------------------------ |
-| Debian / Ubuntu / Mint     | `.deb`     | `sudo apt install ./grab_1.1.0_all.deb`          |
-| Fedora                     | `.rpm`     | `sudo dnf install ./grab-1.1.0-1.noarch.rpm`     |
-| RHEL / Rocky / Alma        | `.rpm`     | `sudo dnf install ./grab-1.1.0-1.noarch.rpm`     |
-| openSUSE Leap / Tumbleweed | `.rpm`     | `sudo zypper install ./grab-1.1.0-1.noarch.rpm`  |
+| Debian / Ubuntu / Mint     | `.deb`     | `sudo apt install ./grab_1.2.0_all.deb`          |
+| Fedora                     | `.rpm`     | `sudo dnf install ./grab-1.2.0-1.noarch.rpm`     |
+| RHEL / Rocky / Alma        | `.rpm`     | `sudo dnf install ./grab-1.2.0-1.noarch.rpm`     |
+| openSUSE Leap / Tumbleweed | `.rpm`     | `sudo zypper install ./grab-1.2.0-1.noarch.rpm`  |
 | Arch / Manjaro / Endeavour | `PKGBUILD` | `makepkg -si` (from `arch/`)                     |
 | NixOS / Nix                | flake      | `nix run github:VanguardArts/grab`               |
 | Universal                  | Flatpak    | see `packaging/flatpak/`                         |
@@ -67,7 +68,7 @@ Or just run from source: install Python + PySide6 + yt-dlp, then
 
 ### macOS
 
-The 1.1.0 release has no prebuilt macOS download. Build the app on a Mac:
+The 1.2.0 release has no prebuilt macOS download. Build the app on a Mac:
 
 ```bash
 ./scripts/build-macos.sh
@@ -134,7 +135,7 @@ extensions can do this.
 ```bash
 make icons        # rasterize packaging/grab.svg into hicolor PNGs (needs cairosvg)
 make screenshots  # render screenshots (needs PySide6)
-make deb          # build build/deb/grab_1.1.0_all.deb
+make deb          # build build/deb/grab_1.2.0_all.deb
 make rpm          # build build/rpm/*.rpm
 ```
 

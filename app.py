@@ -12,6 +12,7 @@ private / age-restricted content is supported via browser cookies or a
 `cookies.txt` file.
 """
 
+import json
 import os
 import re
 import shlex
@@ -27,6 +28,8 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -42,7 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Grab"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 ORG_NAME = "Grab"
 
 FORMATS = {
@@ -178,6 +181,39 @@ def install_ytdlp():
     except Exception as e:  # noqa: BLE001
         return False, f"Downloaded, but it failed to run: {e}"
     return True, dest
+
+
+def _parse_version(s: str):
+    s = (s or "").strip().lstrip("vV")
+    return tuple(int(p) for p in re.findall(r"\d+", s))
+
+
+def _version_newer(a: str, b: str) -> bool:
+    pa, pb = _parse_version(a), _parse_version(b)
+    if not pa:
+        return False
+    return pa > pb
+
+
+def _latest_release_tag(owner: str, repo: str) -> str:
+    url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "grab", "Accept": "application/vnd.github+json"}
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data.get("tag_name", "")
+
+
+def _ytdlp_installed_version() -> str:
+    exe = find_ytdlp()
+    if not exe:
+        return ""
+    try:
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=30)
+        return (out.stdout or "").strip().splitlines()[-1].strip()
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _librewolf_profile_roots():
@@ -469,6 +505,8 @@ class DownloadWorker(QThread):
             low = msg.lower()
             if "login" in low or "cookies" in low or "private" in low:
                 msg += "  (tip: enable a browser login, or use cookies.txt)"
+            if "403" in msg or "forbidden" in low or "http error" in low:
+                msg += "  (your yt-dlp may be outdated — use 'Check for updates')"
             self.done.emit(False, msg)
             return
 
@@ -488,6 +526,79 @@ class InstallerThread(QThread):
     def run(self):
         ok, msg = self.fn()
         self.result.emit(ok, msg)
+
+
+class UpdateCheckThread(QThread):
+    """Checks GitHub for the latest Grab and yt-dlp versions."""
+
+    result = Signal(bool, dict)
+
+    def run(self):
+        info = {"grab_current": APP_VERSION}
+        try:
+            info["grab_latest"] = _latest_release_tag("VanguardArts", "grab")
+            info["ytdlp_current"] = _ytdlp_installed_version()
+            info["ytdlp_latest"] = _latest_release_tag("yt-dlp", "yt-dlp")
+            info["grab_update"] = _version_newer(info["grab_latest"], info["grab_current"])
+            info["ytdlp_update"] = _version_newer(info["ytdlp_latest"], info["ytdlp_current"])
+            self.result.emit(True, info)
+        except Exception as e:  # noqa: BLE001
+            self.result.emit(False, {"error": str(e)})
+
+
+class UpdateDialog(QDialog):
+    """Shows update status for both Grab and yt-dlp, with per-item actions."""
+
+    def __init__(self, info, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Check for updates")
+        self.setMinimumWidth(440)
+        self.do_ytdlp = False
+        self.do_grab = False
+        self._build(info)
+
+    def _build(self, info):
+        v = QVBoxLayout(self)
+        v.setSpacing(12)
+
+        ytdlp_label = QLabel(self._line(
+            "yt-dlp", info.get("ytdlp_current"), info.get("ytdlp_latest"),
+            info.get("ytdlp_update"),
+        ))
+        ytdlp_label.setWordWrap(True)
+        v.addWidget(ytdlp_label)
+
+        grab_label = QLabel(self._line(
+            "Grab", info.get("grab_current"), info.get("grab_latest"),
+            info.get("grab_update"),
+        ))
+        grab_label.setWordWrap(True)
+        v.addWidget(grab_label)
+
+        btns = QDialogButtonBox()
+        if info.get("ytdlp_update"):
+            b = btns.addButton("Update yt-dlp", QDialogButtonBox.ActionRole)
+            b.clicked.connect(lambda: self._choose("ytdlp"))
+        if info.get("grab_update"):
+            b = btns.addButton("Get Grab", QDialogButtonBox.ActionRole)
+            b.clicked.connect(lambda: self._choose("grab"))
+        close = btns.addButton(QDialogButtonBox.Close)
+        close.clicked.connect(self.reject)
+        v.addWidget(btns)
+
+    @staticmethod
+    def _line(name, current, latest, update):
+        if update:
+            have = current or "not installed"
+            return f"{name}: update available — {latest} (you have {have})"
+        return f"{name}: up to date ({current or 'n/a'})"
+
+    def _choose(self, which):
+        if which == "ytdlp":
+            self.do_ytdlp = True
+        else:
+            self.do_grab = True
+        self.accept()
 
 
 class DownloadRow(QWidget):
@@ -603,6 +714,7 @@ class MainWindow(QWidget):
         self._rows = []
         self.cookies_file = ""
         self._installer = None
+        self._update_thread = None
         self._pending_download = False
         self._ffmpeg_warned = False
 
@@ -629,6 +741,10 @@ class MainWindow(QWidget):
         subtitle.setObjectName("muted")
         header.addWidget(subtitle)
         header.addStretch(1)
+        self.update_btn = QPushButton("Check for updates")
+        self.update_btn.setObjectName("secondary")
+        self.update_btn.clicked.connect(self._check_updates)
+        header.addWidget(self.update_btn)
         self.folder_btn = QPushButton("Open folder")
         self.folder_btn.setObjectName("secondary")
         self.folder_btn.clicked.connect(self._open_folder)
@@ -801,6 +917,46 @@ class MainWindow(QWidget):
                 "    python3 -m pip install -U yt-dlp\n"
                 "or download from https://github.com/yt-dlp/yt-dlp/releases",
             )
+
+    # -- updates ----------------------------------------------------------
+
+    def _check_updates(self):
+        self._set_status("Checking for updates…")
+        self._update_thread = UpdateCheckThread()
+        self._update_thread.result.connect(self._on_update_check_done)
+        self._update_thread.start()
+
+    def _on_update_check_done(self, ok, info):
+        self._set_status("Ready")
+        if not ok:
+            QMessageBox.warning(
+                self, APP_NAME,
+                "Couldn't check for updates:\n"
+                + str(info.get("error", "network error")),
+            )
+            return
+        dlg = UpdateDialog(info, self)
+        dlg.exec()
+        if dlg.do_ytdlp:
+            self._start_ytdlp_update()
+        if dlg.do_grab:
+            QDesktopServices.openUrl(
+                QUrl("https://github.com/VanguardArts/grab/releases/latest")
+            )
+
+    def _start_ytdlp_update(self):
+        self._set_status("Updating yt-dlp…")
+        self._installer = InstallerThread(self._safe_install_ytdlp)
+        self._installer.result.connect(self._on_update_done)
+        self._installer.start()
+
+    def _on_update_done(self, ok, message):
+        if ok:
+            self._set_status("yt-dlp up to date.")
+            QMessageBox.information(self, APP_NAME, "yt-dlp updated to the latest version.")
+        else:
+            self._set_status("yt-dlp update failed.")
+            QMessageBox.critical(self, APP_NAME, f"yt-dlp update failed:\n\n{message}")
 
     # -- settings ---------------------------------------------------------
 
